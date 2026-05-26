@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <script>
+        // Unregister any old service worker and clear stale caches to prevent URL parameter stripping
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(function(regs) {
+                for (var r of regs) r.unregister();
+            });
+        }
+        if (window.caches) {
+            caches.keys().then(function(keys) {
+                for (var k of keys) caches.delete(k);
+            });
+        }
+    </script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>الامتحان — SA</title>
+    <meta name="description" content="نظام امتحانات إلكتروني آمن — واجهة الطالب">
+    <meta property="og:title" content="نظام الامتحانات الآمن">
+    <meta property="og:description" content="نظام امتحانات إلكتروني آمن مع حماية متقدمة ضد الغش">
+    <meta property="og:image" content="https://i.postimg.cc/kDrzDHGN/image-(16).jpg">
+    <meta property="og:type" content="website">
+    <meta name="twitter:card" content="summary_large_image">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237c5cfc' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 10v6M2 10l10-5 10 5-10 5z'/%3E%3Cpath d='M6 12v5c3 3 9 3 12 0v-5'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        .ambient-bg { position: fixed; inset: 0; z-index: -2; background: var(--bg); overflow: hidden; }
+        .ambient-orb { position: absolute; border-radius: 50%; filter: blur(120px); opacity: 0.5; animation: orbFloat 25s infinite alternate ease-in-out; }
+        .orb-1 { width: 45vw; height: 45vw; background: var(--accent-glow); top: -10%; right: -10%; }
+        .orb-2 { width: 35vw; height: 35vw; background: var(--blue-glow); bottom: -10%; left: -10%; animation-delay: -5s; }
+
+        .grid-pattern {
+            position: fixed; inset: 0; z-index: -1;
+            background-image: linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+            background-size: 50px 50px;
+            transform: perspective(500px) rotateX(60deg) translateY(-100px) translateZ(-200px);
+            animation: gridMove 20s linear infinite;
+            mask-image: linear-gradient(to bottom, transparent, black 40%, transparent 90%);
+            -webkit-mask-image: linear-gradient(to bottom, transparent, black 40%, transparent 90%);
+        }
+        @keyframes gridMove { 0% { background-position: 0 0; } 100% { background-position: 0 50px; } }
+
+        /* ===== Split Layout ===== */
+        .split-layout { display: flex; min-height: 100vh; overflow: hidden; }
+        .split-left {
+            flex: 1.1; position: relative; overflow: hidden;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .edu-img {
+            width: 100%; height: 100%; object-fit: cover;
+            position: absolute; inset: 0;
+        }
+        .split-right {
+            flex: 1; display: flex; align-items: center; justify-content: center;
+            padding: 2rem; position: relative; z-index: 10; background: var(--bg);
+        }
+        .auth-content { width: 100%; max-width: 420px; position: relative; z-index: 2; }
+
+        /* Desktop: vertical wave on the RIGHT edge of image panel */
+        .wave-divider {
+            position: absolute; top: 0; right: -1px; bottom: 0;
+            width: 120px; height: 100%; z-index: 5;
+        }
+        .wave-divider svg { width: 100%; height: 100%; display: block; }
+        .wave-divider svg path { fill: var(--bg); }
+        .wave-desktop { display: block; }
+        .wave-mobile { display: none; }
+
+        /* Mobile: stack vertically, horizontal wave at bottom of image */
+        @media (max-width: 900px) {
+            .split-layout { flex-direction: column; overflow-y: auto; overflow-x: hidden; }
+            .split-left { min-height: 220px; max-height: 280px; flex: none; width: 100%; }
+            .split-right {
+                padding: 2rem 1.5rem; width: 100%; justify-content: flex-start;
+                background: var(--bg); flex: 1; box-sizing: border-box;
+            }
+            .wave-divider {
+                top: auto; right: 0; left: 0; bottom: -1px;
+                width: 100%; height: 50px;
+            }
+            .wave-desktop { display: none; }
+            .wave-mobile { display: block; }
+            .auth-content { margin-top: 0; width: 100%; max-width: 100%; box-sizing: border-box; }
+        }
+    </style>
+</head>
+<body>
+    <div class="ambient-bg">
+        <div class="ambient-orb orb-1"></div>
+        <div class="ambient-orb orb-2"></div>
+    </div>
+    <div class="grid-pattern"></div>
+
+    <div class="force-landscape" id="force-landscape">
+        <div class="fl-content">
+            <svg viewBox="0 0 24 24" fill="none" class="fl-icon" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="6" width="20" height="12" rx="2" ry="2"/>
+                <path d="M12 12v.01"/>
+            </svg>
+            <h2>امتحان بشاشة عريضة</h2>
+            <p style="color:#aaa; font-size:0.9rem; margin-bottom:1.5rem;">الامتحان ده متصمم بنظام الشاشة العريضة عشان راحتك. دوس هنا عشان تقلب الشاشة بالعرض.</p>
+            <button class="btn btn-accent" id="btn-force-landscape" style="width:100%; justify-content:center; margin-bottom:10px;">
+                <i class="fa-solid fa-expand"></i> شغل الشاشة العريضة
+            </button>
+            <button class="btn btn-outline" id="btn-skip-landscape" style="width:100%; justify-content:center; color:#fff; border-color:rgba(255,255,255,0.2);">
+                كمل بالوضع العادي
+            </button>
+        </div>
+    </div>
+
+    <div class="load-overlay" id="load-overlay">
+        <div class="spin"></div>
+        <div class="load-txt">بيحمل...</div>
+    </div>
+
+    <div class="warn-screen" id="warn-screen">
+        <div class="warn-box">
+            <div class="warn-pulse"></div>
+            <div class="modal-ic bad"><i class="fa-solid fa-triangle-exclamation"></i></div>
+            <h2>⚠️ حاسب! (إنذار أخير)</h2>
+            <p id="warn-text">اكتشفنا إنك خرجت من الامتحان أو بتحاول تغش!<br>سجلنا إنذار ضدك. لو اتكررت هتطرد فوراً.</p>
+            <button class="btn btn-red" id="btn-dismiss-warn">
+                <i class="fa-solid fa-arrow-right-to-bracket"></i> فهمت — رجعني للامتحان
+            </button>
+        </div>
+    </div>
+
+    <div class="split-layout" id="login-screen">
+        <!-- Form panel (RIGHT side in RTL because it's first) -->
+        <div class="split-right">
+            <div class="auth-content">
+                <div class="tutorial-cursor"></div>
+                <h1 id="mobile-exam-title" style="display: none;">الامتحان</h1>
+
+                <div class="form-panel" id="step-1" style="display:none;"></div>
+                <div class="form-panel" id="step-2">
+                    <h1 class="auth-title" style="font-size: 1.8rem; font-weight: 900; margin-bottom: 0.5rem; background: linear-gradient(135deg, var(--text), var(--accent)); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">جاهز للامتحان؟</h1>
+                    <p class="auth-sub" id="login-exam-title" style="font-size: 0.95rem; font-weight: 700; color: var(--accent); margin-bottom: 0.5rem;">بيحمل...</p>
+                    <p class="auth-sub" id="student-welcome-text" style="font-size: 0.9rem; color: var(--text2); margin-bottom: 1.5rem; line-height: 1.6;">سجل دخولك بحساب جوجل عشان تبدأ</p>
+
+                    <div id="exam-rules-summary" style="background: rgba(255,255,255,0.02); border: 1px solid var(--glass-border); border-radius: 20px; padding: 20px; margin-bottom: 1.5rem; text-align: right; box-shadow: inset 0 2px 10px rgba(0,0,0,0.02);">
+                        <div style="font-weight: 800; font-size: 0.9rem; color: var(--text); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
+                            <div style="width:28px;height:28px;border-radius:8px;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;"><i class="fa-solid fa-shield-halved"></i></div>
+                            نظام المراقبة الذكي شغال
+                        </div>
+                        <div style="display:flex;flex-direction:column;gap:10px;font-size:0.8rem;color:var(--text2);font-weight:600;">
+                            <div style="display:flex;align-items:center;gap:8px;"><i class="fa-solid fa-check" style="color:var(--green);"></i> ممنوع تفتح تابات تانية أو تسكرين شوت</div>
+                            <div style="display:flex;align-items:center;gap:8px;"><i class="fa-solid fa-check" style="color:var(--green);"></i> لازم تفضل في وضع الشاشة الكاملة</div>
+                            <div style="display:flex;align-items:center;gap:8px;"><i class="fa-solid fa-check" style="color:var(--green);"></i> أي محاولة غش هتتسجل فوراً</div>
+                        </div>
+                    </div>
+
+                    <div class="login-err" id="login-err"></div>
+
+                    <div id="google-login-container">
+                        <button type="button" class="btn-google" id="btn-student-google-login" style="width: 100%; padding: 16px; background: #ffffff; border: 1px solid rgba(124, 92, 252, 0.3); color: var(--text) !important; border-radius: 16px; font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 14px; cursor: pointer; transition: all 0.4s var(--spring); box-shadow: 0 4px 12px rgba(0,0,0,0.05);">
+                            <svg viewBox="0 0 24 24" width="24" height="24" xmlns="http://www.w3.org/2000/svg">
+                                <g transform="matrix(1, 0, 0, 1, 27.009001, -39.238998)">
+                                    <path fill="#4285F4" d="M -3.264 51.509 C -3.264 50.719 -3.334 49.969 -3.454 49.239 L -14.754 49.239 L -14.754 53.749 L -8.284 53.749 C -8.574 55.229 -9.424 56.479 -10.684 57.329 L -10.684 60.329 L -6.824 60.329 C -4.564 58.239 -3.264 55.159 -3.264 51.509 Z"/>
+                                    <path fill="#34A853" d="M -14.754 63.239 C -11.514 63.239 -8.804 62.159 -6.824 60.329 L -10.684 57.329 C -11.764 58.049 -13.134 58.489 -14.754 58.489 C -17.884 58.489 -20.534 56.379 -21.484 53.529 L -25.464 53.529 L -25.464 56.619 C -23.494 60.539 -19.444 63.239 -14.754 63.239 Z"/>
+                                    <path fill="#FBBC05" d="M -21.484 53.529 C -21.734 52.809 -21.864 52.039 -21.864 51.239 C -21.864 50.439 -21.724 49.669 -21.484 48.949 L -21.484 45.859 L -25.464 45.859 C -26.284 47.479 -26.754 49.299 -26.754 51.239 C -26.754 53.179 -26.284 54.999 -25.464 56.619 L -21.484 53.529 Z"/>
+                                    <path fill="#EA4335" d="M -14.754 43.989 C -12.984 43.989 -11.404 44.599 -10.154 45.789 L -6.734 42.369 C -8.804 40.429 -11.514 39.239 -14.754 39.239 C -19.444 39.239 -23.494 41.939 -25.464 45.859 L -21.484 48.949 C -20.534 46.099 -17.884 43.989 -14.754 43.989 Z"/>
+                                </g>
+                            </svg>
+                            <span style="color:var(--text)!important;">سجل دخول بجوجل وابدأ</span>
+                        </button>
+                    </div>
+
+                    <div id="start-exam-container" class="hidden">
+                        <button type="button" class="btn btn-accent w-full" id="btn-start-exam" style="justify-content:center; width:100%; margin-top:10px; padding: 16px; font-size: 1.05rem; border-radius: 16px; box-shadow: 0 8px 25px var(--accent-glow);">
+                            <i class="fa-solid fa-play"></i> ابدأ الامتحان دلوقتي
+                        </button>
+                        <button type="button" class="btn btn-soft w-full" id="btn-student-logout" style="justify-content:center; width:100%; margin-top:12px; border-radius: 16px; padding: 12px; background: transparent; box-shadow: none; border: 1px solid var(--glass-border); color: var(--text3);">
+                            مش حسابي — تسجيل خروج
+                        </button>
+                    </div>
+
+                    <div style="margin-top: 2.5rem; text-align: center; border-top: 1px solid var(--glass-border); padding-top: 1.5rem;">
+                        <div style="display: flex; flex-direction: column; gap: 12px; align-items: center;">
+                            <a href="terms.html" style="color: var(--text2); font-size: 0.8rem; font-weight: 600; text-decoration: none; transition: all 0.3s; display: flex; align-items: center; gap: 6px;" onmouseover="this.style.color='var(--accent)'" onmouseout="this.style.color='var(--text2)'">
+                                <div style="width: 24px; height: 24px; border-radius: 6px; background: var(--glass2); display: flex; align-items: center; justify-content: center; border: 1px solid var(--glass-border);"><i class="fa-solid fa-file-contract"></i></div>
+                                شروط الاستخدام وسياسة الخصوصية
+                            </a>
+                            <a href="policy.html" style="color: var(--text2); font-size: 0.8rem; font-weight: 600; text-decoration: none; transition: all 0.3s; display: flex; align-items: center; gap: 6px;" onmouseover="this.style.color='var(--accent)'" onmouseout="this.style.color='var(--text2)'">
+                                <div style="width: 24px; height: 24px; border-radius: 6px; background: var(--glass2); display: flex; align-items: center; justify-content: center; border: 1px solid var(--glass-border);"><i class="fa-solid fa-shield-halved"></i></div>
+                                سياسة الأمان ومكافحة الغش التلقائية
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Image panel (LEFT side in RTL because it's second) -->
+        <div class="split-left">
+            <img src="https://images.unsplash.com/photo-1434030216411-0b793f4b4173?q=80&w=1470&auto=format&fit=crop" class="edu-img" alt="Education">
+            
+            <div class="wave-divider">
+                <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+                    <!-- Desktop: vertical wave on the right edge -->
+                    <path class="wave-desktop" d="M100,0 C60,25 90,50 60,75 C40,90 80,100 100,100 Z">
+                        <animate attributeName="d" 
+                                 dur="8s" 
+                                 repeatCount="indefinite" 
+                                 values="M100,0 C60,25 90,50 60,75 C40,90 80,100 100,100 Z; M100,0 C80,20 50,45 80,70 C95,85 60,95 100,100 Z; M100,0 C60,25 90,50 60,75 C40,90 80,100 100,100 Z" />
+                    </path>
+                    <!-- Mobile: horizontal wave at the bottom -->
+                    <path class="wave-mobile" d="M0,70 C25,55 50,80 75,60 C90,50 100,65 100,65 L100,100 L0,100 Z" />
+                </svg>
+            </div>
+            
+            <h2 id="sv-exam-title" style="display:none;"></h2>
+            <p id="sv-exam-sub" style="display:none;"></p>
+            <video id="screen-video" autoplay muted playsinline style="display:none;"></video>
+        </div>
+    </div>
+
+    <div class="exam-ui" id="exam-ui">
+        <div class="exam-bar">
+            <div class="eb-right">
+                <span class="eb-title" id="exam-title-bar"></span>
+            </div>
+
+            <div style="display:flex; align-items:center; gap: 10px;">
+                <div class="font-size-controls" style="margin:0;">
+                    <button class="fz-btn" id="btn-fz-down" title="تصغير الخط">-A</button>
+                    <button class="fz-btn" id="btn-fz-up" title="تكبير الخط">+A</button>
+                </div>
+                <div class="timer" id="timer-box">
+                    <i class="fa-solid fa-clock"></i>
+                    <span id="timer-val">00:00</span>
+                </div>
+            </div>
+        </div>
+        <div class="exam-hero" style="position:relative; width:100%; height:220px; overflow:hidden; flex-shrink:0;">
+            <img src="assets/app-image.png" onerror="this.src='assets/notepad.png'" alt="Exam Banner" style="width:100%; height:100%; object-fit:cover; position:absolute; top:0; left:0; z-index:1;">
+            <div style="position:absolute; bottom:-1px; left:0; width:100%; z-index:2; line-height:0;">
+                <svg viewBox="0 0 1440 320" preserveAspectRatio="none" style="display:block; width:100%; height:60px;">
+                    <path fill="var(--bg)" d="M0,160L48,160C96,160,192,160,288,181.3C384,203,480,245,576,245.3C672,245,768,203,864,181.3C960,160,1056,160,1152,144C1248,128,1344,96,1392,80L1440,64L1440,320L1392,320C1344,320,1248,320,1152,320C1056,320,960,320,864,320C768,320,672,320,576,320C480,320,384,320,288,320C192,320,96,320,48,320L0,320Z"></path>
+                </svg>
+            </div>
+        </div>
+        <div class="exam-prog-area">
+            <div class="prog-track"><div class="prog-fill" id="prog-fill" style="width:0%"></div></div>
+            <div class="prog-txt" id="prog-txt">السؤال 1 من 1</div>
+        </div>
+        <div class="exam-body">
+            <div class="q-card" id="q-card">
+                <div class="q-num-label" id="q-label" style="justify-content:space-between;">
+                    <span></span>
+                    <button class="tts-btn" id="btn-tts" title="اسمع السؤال"><i class="fa-solid fa-volume-high"></i></button>
+                </div>
+                <div class="q-card-content">
+                    <div class="q-txt" id="q-txt"></div>
+                    <div class="q-answers opts" id="q-opts"></div>
+                </div>
+            </div>
+            <div class="q-nav">
+                <button class="btn btn-soft" id="btn-prev"><i class="fa-solid fa-arrow-right"></i> اللي فات</button>
+                <button class="btn btn-accent" id="btn-next">اللي بعده <i class="fa-solid fa-arrow-left"></i></button>
+                <button class="btn btn-green hidden" id="btn-submit"><i class="fa-solid fa-paper-plane"></i> سلم الامتحان</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="done-screen" id="done-screen">
+        <div class="ambient-bg">
+            <div class="ambient-orb orb-primary" style="width: 80vw; height: 80vw;"></div>
+            <div class="ambient-orb orb-secondary" style="width: 70vw; height: 70vw;"></div>
+        </div>
+        <div style="position: relative; z-index: 10; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; width: 100%; padding: 2rem;">
+            <div id="done-ic" style="font-size: 5rem; color: #fff; background: linear-gradient(135deg, #10B981, #059669); width: 120px; height: 120px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 10px 40px rgba(16, 185, 129, 0.4); margin-bottom: 2rem; animation: popIn 0.8s cubic-bezier(0.34, 1.56, 0.64, 1);">
+                <i class="fa-solid fa-check"></i>
+            </div>
+            <h2 id="done-title" style="font-size: 3rem; font-weight: 900; color: #fff; margin-bottom: 1rem; text-shadow: 0 4px 20px rgba(0,0,0,0.5);">تم التسليم!</h2>
+            <p id="done-text" style="font-size: 1.2rem; color: rgba(255,255,255,0.9); margin-bottom: 3rem; max-width: 500px; line-height: 1.6;">إجاباتك وصلت بنجاح. تقدر ترجع دلوقتي للصفحة الرئيسية وتشوف النتيجة أو تسأل المدرس.</p>
+            <button class="btn btn-accent" onclick="window.location.replace('index.html')" style="padding: 1rem 3rem; font-size: 1.1rem; border-radius: 99px; box-shadow: 0 10px 30px var(--accent-glow);">الرجوع للرئيسية <i class="fa-solid fa-house" style="margin-right: 10px;"></i></button>
+        </div>
+    </div>
+
+    <div class="modal-bg" id="modal-submit">
+        <div class="modal">
+            <button class="modal-x" id="modal-submit-x"><i class="fa-solid fa-xmark"></i></button>
+            <div class="modal-ic warn"><i class="fa-solid fa-paper-plane"></i></div>
+            <h2>أكد التسليم</h2>
+            <p>متأكد إنك عايز تسلم الامتحان؟</p>
+            <div class="modal-btns">
+                <button class="btn btn-soft" id="btn-cancel-sub">إلغاء</button>
+                <button class="btn btn-green" id="btn-final-sub"><i class="fa-solid fa-check"></i> أيوة، سلم</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
+    <script type="module" src="js/student.js"></script>
+</body>
+</html>
